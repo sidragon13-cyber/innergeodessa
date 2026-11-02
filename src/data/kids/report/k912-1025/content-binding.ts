@@ -269,35 +269,10 @@ export function renderK912VerifiedSlots1025(
     );
   }
 
-  // Only Group01's separately reviewed prose may use a second-place tie.
-
-  const third = result.ranking[2];
-
-  if (
-
-    result.scores[second] === result.scores[third] &&
-
-    (
-
-      result.scores[first] === result.scores[second] ||
-
-      !expectedPair.includes("think") ||
-
-      !expectedPair.includes("discover")
-
-    )
-
-  ) {
-
-    throw new K912ContentBindingError(
-
-      "K912 second/third tie requires separately approved prose",
-
-    );
-
-  }
-
-
+  // Valid tied scores are preserved as verified facts.
+  // Top2 still selects the approved fixed report; the actual Top1-Top2
+  // integer gap still selects G00/G10/G20/G30.
+  // Third-domain ties must not reject an otherwise valid result.
   const gap = result.scores[first] - result.scores[second];
 
   const actualGapCode =
