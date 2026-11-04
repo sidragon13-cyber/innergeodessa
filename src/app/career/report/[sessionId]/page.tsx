@@ -1,5 +1,6 @@
 "use client";
 
+import { CareerReportV2Document } from "./career-report-v2-document";
 import {
   useParams,
 } from "next/navigation";
@@ -12,17 +13,7 @@ import {
 import {
   useLocale,
 } from "@/components/locale";
-import {
-  ReportHeader,
-  ReportIdentityGate,
-  ReportMetadata,
-  ReportNavigation,
-  ReportPrintButton,
-  ReportSection,
-  ReportShell,
-  ReportState,
-  ReportTableOfContents,
-} from "@/components/report";
+import { ReportIdentityGate, ReportState } from "@/components/report";
 import {
   fetchRiasecResult,
   generateCareerReportSections,
@@ -45,31 +36,6 @@ type AccessState =
   | "locked"
   | "unauthenticated"
   | "error";
-
-function createAnchor(
-  order: number,
-  id: string,
-): string {
-  return `career-report-${String(
-    order,
-  ).padStart(2, "0")}-${id}`;
-}
-
-function formatDate(
-  value: string,
-  locale: string,
-): string {
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return new Intl.DateTimeFormat(locale, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
-}
 
 export default function CareerReportPage() {
   const params =
@@ -435,136 +401,9 @@ export default function CareerReportPage() {
     );
   }
 
-  const topNames = result.ranking
-    .slice(0, 3)
-    .map(
-      (dimension) =>
-        dictionary.dimensionNames[
-          dimension
-        ],
-    )
-    .join(" · ");
-
   return (
-    <ReportIdentityGate
-      returnTo={`/career/report/${sessionId}`}
-    >
-      <ReportShell>
-      <ReportHeader
-        eyebrow={dictionary.header.eyebrow}
-        subtitle={
-          dictionary.header.subtitle
-        }
-        title={result.code}
-        description={
-          <>
-            <p className="text-xl font-semibold text-[#26372d]">
-              {topNames}
-            </p>
-
-            <p className="mt-4">
-              {dictionary.header.description}
-            </p>
-          </>
-        }
-        metadata={
-          <ReportMetadata
-            items={[
-              {
-                label:
-                  dictionary.header.completed,
-                value: formatDate(
-                  result.completedAt,
-                  dictionary.dateLocale,
-                ),
-              },
-              {
-                label:
-                  dictionary.header
-                    .questionBank,
-                value:
-                  result.questionBankVersion,
-              },
-              {
-                label:
-                  dictionary.header.session,
-                value: `${sessionId.slice(
-                  0,
-                  8,
-                )}…`,
-              },
-            ]}
-          />
-        }
-        actions={
-          <ReportPrintButton
-            label={dictionary.header.print}
-          />
-        }
-      />
-
-      <ReportTableOfContents
-        id="career-report-table-of-contents"
-        ariaLabel={
-          dictionary.contents.ariaLabel
-        }
-        title={dictionary.contents.title}
-        description={
-          dictionary.contents.description
-        }
-        items={sections.map((section) => ({
-          id: section.id,
-          anchor: createAnchor(
-            section.order,
-            section.id,
-          ),
-          order: section.order,
-          title: section.title,
-        }))}
-      />
-
-      <div className="personality-report-sections mt-12 space-y-12">
-        {sections.map((section) => (
-          <ReportSection
-            key={section.id}
-            id={createAnchor(
-              section.order,
-              section.id,
-            )}
-            order={section.order}
-            title={section.title}
-            description={
-              section.description
-            }
-            tableOfContentsId="career-report-table-of-contents"
-            blocks={section.blocks.map(
-              (block) => ({
-                id: block.id,
-                label:
-                  dictionary.blockLabels[
-                    block.type
-                  ],
-                title: block.title,
-                content: block.content,
-              }),
-            )}
-          />
-        ))}
-      </div>
-
-      <ReportNavigation
-        primary={{
-          href: `/career/result/${sessionId}`,
-          label:
-            dictionary.navigation.result,
-        }}
-        secondary={{
-          href: "/career",
-          label:
-            dictionary.navigation.overview,
-        }}
-      />
-      </ReportShell>
+    <ReportIdentityGate returnTo={`/career/report/${sessionId}`}>
+      <CareerReportV2Document result={result} sections={sections} locale={locale} />
     </ReportIdentityGate>
   );
 }
