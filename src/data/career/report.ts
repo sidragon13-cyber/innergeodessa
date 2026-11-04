@@ -174,7 +174,7 @@ export function generateCareerReportSections(
           title: `${result.code} as an integrated pattern`,
           content:
             `Your strongest pattern combines ${topProfiles[0].shortLabel.toLowerCase()}, ${topProfiles[1].shortLabel.toLowerCase()}, and ${topProfiles[2].shortLabel.toLowerCase()} interests.\n\n` +
-            `In practice, this may lead you to seek work where you can ${topDetails[0].workStyle.toLowerCase()} At the same time, you may want the role to include elements of ${topDetails[1].workStyle.toLowerCase()} The third dimension adds a preference for contexts where you can ${topDetails[2].workStyle.toLowerCase()}\n\n` +
+            `To explore this combination, consider which activities attract you most, how your second interest influences the way you approach them, and where your third interest broadens the kinds of work you may enjoy.\n\n` +
             "The best career match will rarely be identified by job title alone. Examine whether the daily tasks and organisational environment allow this combination to operate.",
         },
         {
