@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/components/locale";
+import { assembleK912ReportChapters } from "@/data/kids/report/k912/assembly";
 import { ReportNavigation, ReportPrintButton } from "@/components/report";
 import { assembleK912Content1025 } from "@/data/kids/report/k912-1025/runtime-assembly";
 import group01Tables from "@/data/kids/report/k912-1025/group01-restored-tables.json";
@@ -10,7 +12,7 @@ const TABLE_OF_CONTENTS_ID =
   "k912-professional-report-table-of-contents";
 
 type K9121025DisplayBlock =
-  | { kind: "paragraph"; text: string }
+  | { kind: "paragraph" | "heading" | "item"; text: string }
   | { kind: "table"; rows: string[][] };
 
 // Tables are reconstructed from this group's exact authoritative text, never Group01 cells.
@@ -92,44 +94,77 @@ function classifyK912AssemblyError(error: unknown): string {
 }
 
 function K9121025ReportDocument({ report }: { readonly report: GeneratedK912ProfessionalReport }) {
-  let assembled: ReturnType<typeof assembleK912Content1025>;
-  let chapters: (ReturnType<typeof assembleK912Content1025>["chapters"][number] & {
-    displayBlocks: K9121025DisplayBlock[];
-  })[];
-  try {
-    assembled = assembleK912Content1025(report.facts);
-    chapters = assembled.chapters.map(chapter => {
-      let displayBlocks: K9121025DisplayBlock[];
-      try {
-        displayBlocks = restoreK9121025ChapterTables(
-          assembled.group,
-          chapter.number,
-          chapter.paragraphs,
-        );
-      } catch {
-        // Preserve approved text if table restoration fails.
-        console.error("[K912-1025 table]", "TABLE_RESTORATION_FAILED");
-        displayBlocks = chapter.paragraphs.map(text => ({
-          kind: "paragraph" as const,
-          text,
-        }));
-      }
-      return { ...chapter, displayBlocks };
-    });
-  } catch (error: unknown) {
-    console.error("[K912-1025 assembly]", classifyK912AssemblyError(error));
-    // Let the existing framework error boundary handle failure; never present legacy
-    // content as 1025 or expose source paths, tokens, or session data in an error.
-    throw new Error("K912报告暂时无法显示，请稍后重试。");
+  const { locale } = useLocale();
+  const reportLocale = locale === "zh" ? "zh" : "en";
+  const isZh = reportLocale === "zh";
+  let assembled: {
+    contentVersion: string;
+    slots: Readonly<Record<string, string | null>>;
+    chapters: readonly { number: number; title: string }[];
+  };
+  let chapters: { number: number; title: string; displayBlocks: K9121025DisplayBlock[] }[];
+  if (isZh) {
+    try {
+      const chineseReport = assembleK912Content1025(report.facts);
+      assembled = chineseReport;
+      chapters = chineseReport.chapters.map(chapter => {
+        let displayBlocks: K9121025DisplayBlock[];
+        try {
+          displayBlocks = restoreK9121025ChapterTables(
+            chineseReport.group,
+            chapter.number,
+            chapter.paragraphs,
+          );
+        } catch {
+          // Preserve approved text if table restoration fails.
+          console.error("[K912-1025 table]", "TABLE_RESTORATION_FAILED");
+          displayBlocks = chapter.paragraphs.map(text => ({
+            kind: "paragraph" as const,
+            text,
+          }));
+        }
+        return { ...chapter, displayBlocks };
+      });
+    } catch (error: unknown) {
+      console.error("[K912-1025 assembly]", classifyK912AssemblyError(error));
+      // Let the existing framework error boundary handle failure; never present legacy
+      // content as 1025 or expose source paths, tokens, or session data in an error.
+      throw new Error("K912报告暂时无法显示，请稍后重试。");
+    }
+  } else {
+    // Reuse the existing localized assembly; presentation never rewrites report content.
+    chapters = assembleK912ReportChapters(report, reportLocale).map((chapter, index) => ({
+      number: index + 1,
+      title: chapter.title,
+      displayBlocks: chapter.sections.flatMap(section => {
+        const blocks: K9121025DisplayBlock[] = [];
+        if (section.title !== chapter.title) blocks.push({ kind: "heading", text: section.title });
+        if (section.blocks.length) {
+          for (const block of section.blocks) {
+            if (block.title) blocks.push({ kind: "heading", text: block.title });
+            blocks.push(...block.paragraphs.map(text => ({ kind: "paragraph" as const, text })));
+            blocks.push(...block.items.map(text => ({ kind: "item" as const, text })));
+          }
+        } else {
+          blocks.push(...section.paragraphs.map(text => ({ kind: "paragraph" as const, text })));
+        }
+        return blocks;
+      }),
+    }));
+    assembled = {
+      contentVersion: report.reportVersion,
+      chapters,
+      slots: { P1_SUMMARY: report.sections[1].paragraphs.map(text => text[reportLocale]).join("\n\n") },
+    };
   }
   const { scores, ranking } = report.facts;
   const rankLabel = (domain: (typeof ranking)[number]) => {
     const rank = 1 + ranking.filter(other => scores[other] > scores[domain]).length;
     const tied = ranking.filter(other => scores[other] === scores[domain]).length > 1;
-    return `${tied ? "并列" : ""}第${rank}位`;
+    return isZh ? `${tied ? "并列" : ""}第${rank}位` : `${tied ? "Joint " : ""}${rank}`;
   };
   return (
-    <main className="k912-print-layout min-h-screen bg-[#eaf2f9] text-[#213b56]">
+    <main lang={reportLocale} className="k912-print-layout min-h-screen bg-[#eaf2f9] text-[#213b56]">
       {/* K912_PRINT_LAYOUT_V1 */}
       <style>{`
         @media print {
@@ -148,7 +183,7 @@ function K9121025ReportDocument({ report }: { readonly report: GeneratedK912Prof
             }
 
             @top-right {
-              content: "K912 儿童兴趣测试报告";
+              content: "${isZh ? "K912 儿童兴趣测试报告" : "K912 Interest Exploration Report"}";
               color: #426c90;
               font-size: 8pt;
               padding-left: 2mm;
@@ -158,7 +193,7 @@ function K9121025ReportDocument({ report }: { readonly report: GeneratedK912Prof
             }
 
             @bottom-left {
-              content: "更懂自己，生活更美好。";
+              content: "${isZh ? "更懂自己，生活更美好。" : "Understand yourself. Live better."}";
               color: #6487a8;
               font-size: 8pt;
               padding-left: 2mm;
@@ -192,7 +227,7 @@ function K9121025ReportDocument({ report }: { readonly report: GeneratedK912Prof
 
           .k912-print-layout header {
             min-height: 0 !important;
-            height: 255mm !important;
+            height: ${isZh ? "255mm" : "auto"} !important;
             margin: 0 !important;
             padding: 18mm !important;
             box-shadow: none !important;
@@ -239,6 +274,7 @@ function K9121025ReportDocument({ report }: { readonly report: GeneratedK912Prof
             row-gap: 2.5mm !important;
           }
 
+
           /* K912 GROUP01 / BODY TYPOGRAPHY V1 */
           .k912-print-layout section h2 {
             color: #164374 !important;
@@ -269,7 +305,7 @@ function K9121025ReportDocument({ report }: { readonly report: GeneratedK912Prof
       `}</style>
       <div className="mx-auto max-w-4xl px-5 py-12">
         <div className="mb-6 print:hidden">
-          <ReportPrintButton label="打印 / 保存 PDF" guidance="使用浏览器打印功能打印或保存本报告。" />
+          <ReportPrintButton label={isZh ? "打印 / 保存 PDF" : "Print / Save PDF"} guidance={isZh ? "使用浏览器打印功能打印或保存本报告。" : "Use your browser print function to print or save this report."} />
         </div>
                   {/* K912_G4A_COMPLETE_QA_COVER */}
           <header className="relative mb-10 isolate overflow-hidden rounded-[24px] border border-[#bfd8ec] bg-gradient-to-b from-white via-[#edf7ff] to-[#d9ecfc] p-8 shadow-sm print:break-after-page print:rounded-none print:shadow-none">
@@ -312,15 +348,15 @@ function K9121025ReportDocument({ report }: { readonly report: GeneratedK912Prof
                 INNERGEO KIDS · K912
               </p>
               <p className="mt-1 text-xs text-[#547fa5]">
-                更懂自己，生活更美好。
+                {isZh ? "更懂自己，生活更美好。" : "Understand yourself. Live better."}
               </p>
 
               <h1 className="mt-5 text-[27px] font-bold leading-tight text-[#164374]">
-                K912 儿童兴趣测试报告
+                {isZh ? "K912 儿童兴趣测试报告" : "K912 Interest Exploration & Development Guide"}
               </h1>
 
               <p className="mt-3 border-b border-[#8eb4d1] pb-4 text-sm text-[#426c90]">
-                9–12 岁儿童｜六维兴趣发展与个性化探索分析
+                {isZh ? "9–12 岁儿童｜六维兴趣发展与个性化探索分析" : "Ages 9–12 | Parent & Child Professional Report"}
               </p>
 
               <p className="mt-4 rounded-md bg-[#e7f1fa] px-3 py-2 text-xs font-semibold text-[#29587c]">
@@ -328,26 +364,26 @@ function K9121025ReportDocument({ report }: { readonly report: GeneratedK912Prof
               </p>
 
               <p className="mt-4 text-xs leading-6 text-[#456985]">
-                本报告通过六维兴趣得分、兴趣组合分析与适龄活动建议，
+                {isZh ? <>本报告通过六维兴趣得分、兴趣组合分析与适龄活动建议，
                 帮助家长理解孩子当前的活动参与偏好。
-                分数不代表智力、能力或未来职业倾向。
+                分数不代表智力、能力或未来职业倾向。</> : report.sections[0].paragraphs.map(text => text[reportLocale]).join("\n\n")}
               </p>
 
               <h2 className="mt-5 text-base font-bold text-[#164374]">
-                当前兴趣概览｜六维结果
+                {isZh ? "当前兴趣概览｜六维结果" : "Six-Domain Interest Profile"}
               </h2>
 
               <table className="mt-2 w-full border-collapse text-sm">
                 <thead>
                   <tr className="bg-[#dceaf6] text-[#164374]">
                     <th className="border border-[#b8d1e5] px-3 py-2 text-left">
-                      兴趣领域
+                      {isZh ? "兴趣领域" : "Interest Domain"}
                     </th>
                     <th className="border border-[#b8d1e5] px-3 py-2 text-left">
-                      本次得分
+                      {isZh ? "本次得分" : "Score"}
                     </th>
                     <th className="border border-[#b8d1e5] px-3 py-2 text-left">
-                      名次
+                      {isZh ? "名次" : "Rank"}
                     </th>
                   </tr>
                 </thead>
@@ -355,7 +391,7 @@ function K9121025ReportDocument({ report }: { readonly report: GeneratedK912Prof
                   {ranking.map((domain, index) => (
                     <tr key={domain} className={index % 2 === 0 ? "bg-white/80" : "bg-[#e7f1fa]/80"}>
                       <td className="border border-[#b8d1e5] px-3 py-1.5">
-                        {K912_DOMAIN_LABELS[domain].zh}
+                        {K912_DOMAIN_LABELS[domain][reportLocale]}
                       </td>
                       <td className="border border-[#b8d1e5] px-3 py-1.5">
                         <div className="flex items-center gap-3">
@@ -368,7 +404,7 @@ function K9121025ReportDocument({ report }: { readonly report: GeneratedK912Prof
                             />
                           </div>
                           <span className="w-8 text-right font-semibold text-[#164374]">
-                            {scores[domain as keyof typeof scores]}
+                            {Math.round(scores[domain as keyof typeof scores])}
                           </span>
                         </div>
                       </td>
@@ -381,7 +417,7 @@ function K9121025ReportDocument({ report }: { readonly report: GeneratedK912Prof
               </table>
 
               <h2 className="mt-5 text-base font-bold text-[#164374]">
-                主要兴趣结构｜个性化摘要
+                {isZh ? "主要兴趣结构｜个性化摘要" : "Parent & Child Executive Summary"}
               </h2>
 
               <p className="mt-2 border-l-[3px] border-[#79a9cc] bg-white/80 px-3 py-2 text-xs leading-6 text-[#365a79]">
@@ -389,10 +425,10 @@ function K9121025ReportDocument({ report }: { readonly report: GeneratedK912Prof
               </p>
 
               <h2 className="mt-5 text-base font-bold text-[#164374]">
-                报告目录
+                {isZh ? "报告目录" : "Contents"}
               </h2>
 
-              <nav id={TABLE_OF_CONTENTS_ID} aria-label="K912专业报告目录" className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
+              <nav id={TABLE_OF_CONTENTS_ID} aria-label={isZh ? "K912专业报告目录" : "K912 report contents"} className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
                 {assembled.chapters.map(chapter => (
                   <a key={chapter.number} href={`#k912-1025-${chapter.number}`} className="text-xs leading-5 text-[#365a79]">
                     {String(chapter.number).padStart(2, "0")} · {chapter.title.replace(/^0[1-8]\s*[｜|]\s*/, "")}
@@ -460,31 +496,31 @@ function K9121025ReportDocument({ report }: { readonly report: GeneratedK912Prof
                   }
 
                   const text = block.text;
-                  const isSubheading =
+                  const isSubheading = block.kind === "heading" || (isZh && (
                     /^\d+\.\d+\s*[｜|.]?/.test(text) ||
-                    /^(日常体验|可持续的爱好|开放项目与进一步探索|家长观察|活动资源)$/.test(text);
+                    /^(日常体验|可持续的爱好|开放项目与进一步探索|家长观察|活动资源)$/.test(text)));
 
                   return isSubheading ? (
                     <h3 key={index} className="mt-7 border-l-[3px] border-[#79a9cc] pl-4 text-base font-semibold leading-7 text-[#244d70]">
                       {text}
                     </h3>
                   ) : (
-                    <p key={index} className="text-sm leading-8 text-[#38536c]">
-                      {text}
+                    <p key={index} className={`text-sm leading-8 text-[#38536c]${isZh ? "" : " whitespace-pre-line break-words"}`}>
+                      {block.kind === "item" ? <span aria-hidden="true">• </span> : null}{text}
                     </p>
                   );
                 })}
               </div>
 
-              <a href={`#${TABLE_OF_CONTENTS_ID}`} className="mt-6 inline-block text-sm text-[#426c90] print:hidden">返回目录</a>
+              <a href={`#${TABLE_OF_CONTENTS_ID}`} className="mt-6 inline-block text-sm text-[#426c90] print:hidden">{isZh ? "返回目录" : "Back to contents"}</a>
 
             </section>
           );
         })}
         <div className="print:hidden">
           <ReportNavigation
-            primary={{ href: `/kids/result/${report.facts.sessionId}`, label: "返回免费结果" }}
-            secondary={{ href: "/kids", label: "儿童测评首页" }}
+            primary={{ href: `/kids/result/${report.facts.sessionId}`, label: isZh ? "返回免费结果" : "Back to free results" }}
+            secondary={{ href: "/kids", label: isZh ? "儿童测评首页" : "Kids assessment home" }}
           />
         </div>
       </div>
