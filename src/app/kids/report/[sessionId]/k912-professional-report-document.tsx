@@ -239,6 +239,7 @@ function K9121025ReportDocument({ report }: { readonly report: GeneratedK912Prof
             row-gap: 2.5mm !important;
           }
 
+
           /* K912 GROUP01 / BODY TYPOGRAPHY V1 */
           .k912-print-layout section h2 {
             color: #164374 !important;
